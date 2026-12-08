@@ -36,8 +36,9 @@ Each prompt carries the feature sentence and use cases, plus the rule "every fin
 
    A typical `maxDimension` is 1280 for screens, 800 for annotations and components, and 2400 for sections. Note the scale `original / rendered`: you need it to turn pixel points into Figma offsets.
 4. Keep a **frame map**: node id → what the frame shows, plus annotation text near it.
+5. Write the frame map to `index.md` beside the screenshots, one row per saved file: file name, node id, one line of what the frame shows, topic (the feature area a later task will search by). An annotation row carries its text. Later sessions pick the frames for a task from this file instead of opening every image.
 
-Done when every top-level child of the section (screens, sections, annotations, loose components) is in the frame map. Each entry has its states and annotations read.
+Done when every top-level child of the section (screens, sections, annotations, loose components) is in the frame map, each entry has its states and annotations read, and every saved screenshot has a row in `index.md`.
 
 ## 4. Find candidate issues
 
@@ -59,7 +60,9 @@ Done when every kept question names the frame it is about and the decision it as
 - Code findings: what exists to reuse and what is missing (backend and frontend), with `file:line`.
 - Questions, numbered, grouped: logic and data / rights and tariffs / states / content and consistency.
 - Implementation notes, if any.
-- Where the screenshots lie.
+- Where the screenshots and `index.md` lie.
+
+A report saved to the repo keeps its topics as text an agent can read without running a script: `decisions.md` beside the report, one entry per topic with status (open / decided / dropped), frames, the decision or question, its source and date. An HTML report renders from the same entries; `decisions.md` stays the source of truth across audit rounds.
 
 ## 7. Publish as Figma comments (only when the user asks)
 

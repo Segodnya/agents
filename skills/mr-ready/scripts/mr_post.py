@@ -255,8 +255,8 @@ def main():
             p.error(f"{a.cmd} needs --body-file")
         with open(a.body_file, encoding="utf-8") as fh:
             a.body = fh.read().strip()
-    if a.cmd == "thread" and not (a.file and a.line):
-        p.error("thread needs --file and --line")
+    if a.cmd == "thread" and bool(a.file) != bool(a.line):
+        p.error("thread needs both --file and --line, or neither for an MR-wide thread")
     if a.cmd == "reply" and not a.discussion:
         p.error("reply needs --discussion")
     host, proj, iid = parse_url(a.url)
