@@ -75,25 +75,13 @@ hr
 
 # ── Источники heads для лога коммитов ────────────────────────────────────
 # ours-ref / theirs-ref — откуда тянуть коммиты каждой стороны.
+# При rebase HEAD = ветка-цель (ours), а theirs-коммит надёжно не вычислить
+# из файлов состояния во всех версиях git — лог theirs пропускаем.
+OURS_REF="HEAD"
 case "$OP" in
-  merge)
-    OURS_REF="HEAD"
-    THEIRS_REF="MERGE_HEAD"
-    ;;
-  cherry-pick)
-    OURS_REF="HEAD"
-    THEIRS_REF="CHERRY_PICK_HEAD"
-    ;;
-  rebase)
-    # При rebase HEAD = ветка-цель (ours). theirs-коммит надёжно не вычислить
-    # из файлов состояния во всех версиях git — лог theirs пропускаем.
-    OURS_REF="HEAD"
-    THEIRS_REF=""
-    ;;
-  *)
-    OURS_REF="HEAD"
-    THEIRS_REF=""
-    ;;
+  merge) THEIRS_REF="MERGE_HEAD" ;;
+  cherry-pick) THEIRS_REF="CHERRY_PICK_HEAD" ;;
+  *) THEIRS_REF="" ;;
 esac
 
 # merge-base для диапазонов лога (если обе ref-ы доступны)

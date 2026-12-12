@@ -96,7 +96,8 @@ def check(c, files, rs_dir, a):
 
     if not src.startswith("checklist") and c["file"] not in files and not set(loc_files(c)) & set(files):
         return "off-perimeter", ""
-    if a.require_repro and not ((c.get("repro") or {}).get("steps") if isinstance(c.get("repro"), dict) else c.get("repro")):
+    repro = c.get("repro")
+    if a.require_repro and not (repro.get("steps") if isinstance(repro, dict) else repro):
         return "no repro", ""
     if not a.map and c.get("severity") in ("P0", "P1") and not entry_of(c):
         c["severity"] = "P2"

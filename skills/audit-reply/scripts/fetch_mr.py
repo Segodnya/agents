@@ -15,6 +15,7 @@ import base64
 import json
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from urllib.parse import quote
 
@@ -31,17 +32,17 @@ def code_ref(pos):
     return None
 
 
-def code_at(host, project_path, ref, files):
-    """The thread's line as it was at the thread's own revision. That revision is often missing from the
-    local repo (never fetched, or force-pushed away), and a line number alone can't be matched to today's code."""
-    if not (ref and ref["sha"] and ref["path"]):
-        return None
-    key = (ref["sha"], ref["path"])
-    if key not in files:
-        f = api(host, "GET", f"projects/{quote(project_path, safe='')}/repository/files/"
-                f"{quote(ref['path'], safe='')}?ref={ref['sha']}", soft=True)
-        files[key] = base64.b64decode(f["content"]).decode("utf-8", "replace").splitlines() if "content" in f else None
-    lines = files[key]
+def file_lines(host, project_path, sha, path):
+    """A file's lines at a thread's own revision. That revision is often missing from the local repo (never
+    fetched, or force-pushed away), and a line number alone can't be matched to today's code."""
+    f = api(host, "GET", f"projects/{quote(project_path, safe='')}/repository/files/"
+            f"{quote(path, safe='')}?ref={sha}", soft=True)
+    return base64.b64decode(f["content"]).decode("utf-8", "replace").splitlines() if "content" in f else None
+
+
+def code_at(ref, files):
+    """The thread's line as it was at the thread's own revision; `files` maps (sha, path) → file_lines."""
+    lines = files.get((ref["sha"], ref["path"])) if ref else None
     return lines[ref["line"] - 1].strip() if lines and 0 < ref["line"] <= len(lines) else None
 
 
@@ -142,9 +143,11 @@ def main():
         filtered_by_date = len(threads) - len(kept)
         threads = kept
 
-    files = {}
+    keys = list({(r["sha"], r["path"]) for t in threads if (r := t["code_ref"]) and r["sha"] and r["path"]})
+    with ThreadPoolExecutor(8) as pool:
+        files = dict(zip(keys, pool.map(lambda k: file_lines(host, project_path, *k), keys)))
     for t in threads:
-        t["code"] = code_at(host, project_path, t["code_ref"], files)
+        t["code"] = code_at(t["code_ref"], files)
 
     output = {
         "host": host,

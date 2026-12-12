@@ -9,7 +9,7 @@ description: "Read-only review of a git diff (staged / last commit / branch / wo
 
 ```
 1 GROUND    diff · rules · MR threads · checklist · checks → RS_DIR
-2 REVIEW    4 sonnet reviewers in parallel, one axis each → RS_DIR/axis-X.json
+2 REVIEW    3–5 sonnet reviewers in parallel (A B C, D unless --no-spec, E on test files) → RS_DIR/axis-X.json
 3 GATE      _lib/gate.py → gate.json (quote grepped back, dedup, tally)
 4 THREADS   drop what the MR discussion already settled
 5 REPORT    chat + RS_DIR/review-<repo>-<iid|mode>.md

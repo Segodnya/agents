@@ -130,13 +130,18 @@ def main():
 
     sys.stderr.write(f"Checking activity in {window_from}..{window_to} for {len(all_mrs_by_key)} MRs...\n")
     ordered = sorted(all_mrs_by_key.items(), key=lambda x: x[1].get("created_at", ""))
-    # до двух серийных вызовов glab на МР — параллелим, порядок map сохраняет
+    def check(item):
+        key, mr = item
+        activity = activity_in_window(mr, window_from, window_to, args.username, args.hostname)
+        # author_only засчитывается только с его коммитами: проверка здесь, в пуле
+        own_commits = (bool(activity) and key in authored_keys and key not in assigned_keys
+                       and has_commits_by_user(mr["project_id"], mr["iid"], args.username, args.hostname))
+        return activity, own_commits
+
+    # до трёх серийных вызовов glab на МР — параллелим, порядок map сохраняет
     with ThreadPoolExecutor(8) as pool:
-        activities = list(pool.map(
-            lambda item: activity_in_window(item[1], window_from, window_to, args.username, args.hostname),
-            ordered,
-        ))
-    for (key, mr), activity in zip(ordered, activities):
+        checks = list(pool.map(check, ordered))
+    for (key, mr), (activity, own_commits) in zip(ordered, checks):
         is_author = key in authored_keys
         is_assignee = key in assigned_keys
 
@@ -148,8 +153,8 @@ def main():
 
         if is_author and is_assignee:
             category = "authored"
-        elif is_author and not is_assignee:
-            if not has_commits_by_user(mr["project_id"], mr["iid"], args.username, args.hostname):
+        elif is_author:
+            if not own_commits:
                 skipped_author_only += 1
                 sys.stderr.write(
                     f"  Skipped MR !{mr['iid']} (author_only, no commits by {args.username})\n"

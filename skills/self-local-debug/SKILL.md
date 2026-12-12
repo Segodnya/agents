@@ -9,7 +9,7 @@ A four-step interactive loop. Propose a fix only after the logs come back; the o
 
 ## Step 1 — Collect bug info
 
-Use AskUserQuestion to gather what you need. Ask in ONE call, up to 4 questions, only what is not already provided:
+Use AskUserQuestion to gather what you need. Ask in one call, up to 4 questions, only what is not already provided:
 
 1. **Bug** — what is the user-observable wrong behavior? (skip if already stated)
 2. **Repro** — exact steps to reproduce (URL/route, inputs, clicks).
@@ -52,7 +52,7 @@ After inserting, tell the user **exactly what to do**:
 
 > Reproduce the bug now. Open devtools console, filter by `[local-debug:<slug>]`, then paste the log output back here. If logs are empty or a probe didn't fire, tell me which one — that itself is a clue.
 
-Then STOP and wait. Do not propose a fix yet.
+Then end your turn and wait for the logs: the fix comes after them, in Step 4.
 
 ## Step 3b — Prod-build probes (bug does not reproduce locally)
 
@@ -83,7 +83,7 @@ You cannot edit minified prod code, so the probe becomes a **self-contained cons
 
 **B. Arm-before-load — `__armReport()`.** For anything time-dependent: races, ordering, a value already overwritten by the time anyone can look.
 
-- Patch the suspect property or method: `Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')` + `defineProperty`, and log `{t, requested, actual, state before/after, new Error().stack.split('\n').slice(1,8)}`. This is what proves the browser silently clamped an assignment — `requested: 139.6, actual: 0` is a fact no dev-build log can give you.
+- Patch the suspect property or method on its prototype (`Object.getOwnPropertyDescriptor(<Proto>.prototype, '<name>')` + `defineProperty`, e.g. `Element.prototype.scrollTop`), and log `{t, requested, actual, state before/after, new Error().stack.split('\n').slice(1,8)}`. A `requested` that differs from `actual` proves a silent clamp or overwrite — a fact no dev-build log can give you.
 - Run a `requestAnimationFrame` loop pushing one record per frame, **deduped against the previous record** — the log must be a state-change history, not 10 000 identical frames.
 - Expose `__armReport()` that stops the loop and `copy()`-es `{scrollLog, frames}`.
 - Guard re-entry: `if (window.__armed) return 'already armed';`
@@ -100,17 +100,11 @@ Build (not dev server), network throttling (`Fast 4G`), `Disable cache`, cold lo
 
 Also ask **one discriminating question in words** per round (e.g. "ломается только под троттлингом или на обычной скорости тоже?"). It splits hypotheses that no snapshot can.
 
-Then STOP and wait, same as Step 3.
+Then end your turn and wait, same as Step 3.
 
 ## Step 4 — Diagnose and propose fix (after user pastes logs)
 
-When logs arrive, follow this template literally — it is the contract for this skill:
-
-> **Bug:** <one-line restatement>
->
-> Before proposing a fix, trace the data flow and identify the exact mechanism (data shape mismatch, stale cache layer, provider boundary, render order). State the root cause first, then propose the minimal architectural fix — not a local workaround.
-
-Then produce:
+When logs arrive, open with **Bug:** <one-line restatement>, then produce, in this order:
 
 1. **Data flow** — one numbered line per event the logs prove, in order. Reference probe tags, timestamps and the actual numbers; make the arithmetic check out (`139.667 × 3 = 419` beats "the measurement was wrong").
 2. **Root cause** — one paragraph naming the exact mechanism. Be specific: "the mapper drops `nullable` fields when the upstream payload uses `null` instead of omitting the key" beats "data shape issue".
@@ -125,4 +119,4 @@ Then produce:
 - Never log secrets, tokens, auth headers, or full user PII. If a payload may contain them, log the shape (`Object.keys(...)`) or a redacted subset.
 - Console snippets go to `.tmp-shots/` inside the work tree, never `/tmp` — and they are your garbage: list them and offer removal at the end.
 - If the bug is clearly a one-liner (typo, wrong variable name visible in a 10-line function), skip Step 3 entirely — say so and jump to Step 4 with the fix. The loop is for non-obvious bugs.
-- Honor the user's git rules: do NOT `git add` or `git commit` the probe inserts.
+- Honor the user's git rules: do not `git add` or `git commit` the probe inserts.

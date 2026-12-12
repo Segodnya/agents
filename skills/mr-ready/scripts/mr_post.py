@@ -92,51 +92,56 @@ def unpositioned(host, proj, iid, body):
     created = api(host, "POST", f"{mr_endpoint(proj, iid)}/discussions", {"body": body}, soft=True)
     if "error" in created:
         created = failed_post(host, proj, iid, body, created["error"])
+    disc_id, note = read_back(host, proj, iid, created)
+    return {"ok": True, "discussion_id": disc_id, "note_id": note["id"], "general": True}
+
+
+def read_back(host, proj, iid, created):
+    """→ (discussion id, first note) of the thread a POST created, as GitLab stores it."""
     disc_id = created.get("id")
     back = discussion(host, proj, iid, disc_id) if disc_id else {}
     if not back.get("notes"):
         sys.exit("thread POST returned an id that GitLab does not have")
-    return {"ok": True, "discussion_id": disc_id, "note_id": back["notes"][0]["id"], "general": True}
+    return disc_id, back["notes"][0]
 
 
-def cmd_thread(a, host, proj, iid, refs=None):
-    if not (a.file and a.line):
-        return unpositioned(host, proj, iid, a.body)
+def post_thread(host, proj, iid, file, line, body, refs=None):
+    if not (file and line):
+        return unpositioned(host, proj, iid, body)
     refs = refs or api(host, "GET", mr_endpoint(proj, iid))["diff_refs"]
-    if not matches_head(refs["head_sha"], a.file):
-        sys.exit(f"{a.file}: neither the index nor the working tree equals MR head {refs['head_sha'][:8]} "
-                 f"(or the ref is not fetched) — line {a.line} may point at other code; "
+    if not matches_head(refs["head_sha"], file):
+        sys.exit(f"{file}: neither the index nor the working tree equals MR head {refs['head_sha'][:8]} "
+                 f"(or the ref is not fetched) — line {line} may point at other code; "
                  f"`git fetch origin {refs['head_sha']}` and review that state")
     position = {
         "position_type": "text",
         "base_sha": refs["base_sha"], "head_sha": refs["head_sha"], "start_sha": refs["start_sha"],
-        "new_path": a.file, "old_path": a.file, "new_line": a.line,
+        "new_path": file, "old_path": file, "new_line": line,
     }
-    old = old_line_of(refs["base_sha"], refs["head_sha"], a.file, a.line)
+    old = old_line_of(refs["base_sha"], refs["head_sha"], file, line)
     if old is not None:
         position["old_line"] = old
-    body = {"body": a.body, "position": position}
-    created = api(host, "POST", f"{mr_endpoint(proj, iid)}/discussions", body, soft=True)
+    created = api(host, "POST", f"{mr_endpoint(proj, iid)}/discussions", {"body": body, "position": position}, soft=True)
     # a position error (the line is not in the diff) → unpositioned thread; any other error is fatal, in full
     if re.search(r"line_code|position", created.get("error", ""), re.I):
         print(f"position refused, falling back to unpositioned: {created['error']}", file=sys.stderr)
         # the line is not in the diff, GitLab refuses a positioned thread — keep the place in the body
-        where = f"`{a.file}:{a.line}`"
+        where = f"`{file}:{line}`"
         # after the title: audit-reply spots our findings by the `🤖 self-review ·` prefix
-        title, _, rest = a.body.partition("\n")
-        text = a.body if where in a.body else f"{title}\n\n{where}\n{rest}"
+        title, _, rest = body.partition("\n")
+        text = body if where in body else f"{title}\n\n{where}\n{rest}"
         return unpositioned(host, proj, iid, text)
     if "error" in created:
-        created = failed_post(host, proj, iid, a.body, created["error"])
-    disc_id = created.get("id")
-    back = discussion(host, proj, iid, disc_id) if disc_id else {}
-    if not back.get("notes"):
-        sys.exit("thread POST returned an id that GitLab does not have")
-    note = back["notes"][0]
+        created = failed_post(host, proj, iid, body, created["error"])
+    disc_id, note = read_back(host, proj, iid, created)
     pos = note.get("position") or {}
-    if pos.get("new_path") != a.file or pos.get("new_line") != a.line:
+    if pos.get("new_path") != file or pos.get("new_line") != line:
         sys.exit(f"thread created but position dropped: got {pos}")
     return {"ok": True, "discussion_id": disc_id, "note_id": note["id"]}
+
+
+def cmd_thread(a, host, proj, iid):
+    return post_thread(host, proj, iid, a.file, a.line, a.body)
 
 
 def reply(host, proj, iid, disc_id, body):
@@ -218,12 +223,12 @@ def cmd_publish(a, host, proj, iid):
     # diff_refs don't change within a run: one GET for every positioned thread
     refs = api(host, "GET", mr_endpoint(proj, iid))["diff_refs"] if held and not a.dry_run else None
     for lid, it in held.items():
-        ns = argparse.Namespace(file=it["file"], line=it["line"], body=f"{state.render(it)}\n\n_{state.handoff_why(it)}_")
+        body = f"{state.render(it)}\n\n_{state.handoff_why(it)}_"
         if a.dry_run:
-            out["threads"].append({"id": lid, "body": ns.body, "dry_run": True})
+            out["threads"].append({"id": lid, "body": body, "dry_run": True})
             continue
         try:
-            res = cmd_thread(ns, host, proj, iid, refs)
+            res = post_thread(host, proj, iid, it["file"], it["line"], body, refs)
         except SystemExit as e:
             out["failed"].append({"id": lid, "reason": str(e)})
             continue

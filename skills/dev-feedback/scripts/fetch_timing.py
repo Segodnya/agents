@@ -163,14 +163,10 @@ def analyze_mr(mr, username, tokens, hostname, tz, now):
         identities[key] = (hit, total + 1)
 
     mine = [c for c in commits if commit_is_mine(c, tokens)]
-    all_commits = sorted(t for t in (parse_ts(c.get("committed_date"), tz) for c in mine) if t)
+    stamped = [(t, c) for c in mine if (t := parse_ts(c.get("committed_date"), tz))]
+    all_commits = sorted(t for t, _ in stamped)
     # мерж мастера в ветку — не ответ на замечание; для реакции и волн берём только правки
-    fix_commits = []
-    for c in mine:
-        t = parse_ts(c.get("committed_date"), tz)
-        if t and len(c.get("parent_ids") or []) < 2:
-            fix_commits.append((t, c["id"]))
-    fix_commits.sort()
+    fix_commits = sorted((t, c["id"]) for t, c in stamped if len(c.get("parent_ids") or []) < 2)
     my_commits = [t for t, _ in fix_commits]
     # rebase переписывает committed_date: расхождение с authored_date помечаем, а не молчим
     rebased = sum(1 for c in mine if c.get("committed_date", "")[:16] != c.get("authored_date", "")[:16])

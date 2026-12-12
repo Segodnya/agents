@@ -108,8 +108,8 @@ description: >
 Промпт ревьюера:
 
 > Вызови `Skill segodnya-agents:review-staged` с аргументами `branch --base <target> --mr <url> --threads MR_DIR/threads-r<r>.json --checklist MR_DIR/checklist.md`
-> (или `--no-spec`) `--rs-dir MR_DIR/rs-r<r> --checks MR_DIR/checks.txt` `--design MR_DIR/design` (если есть). Процедуру скилла — целиком, с
-> четырьмя осями и гейтом. Вопросов не задавай — `MISSING: <что>`. Язык находок: <язык MR>. Среда: <строка>.
+> (или `--no-spec`) `--rs-dir MR_DIR/rs-r<r> --checks MR_DIR/checks.txt` `--design MR_DIR/design` (если есть). Процедуру скилла — целиком, со
+> всеми осями и гейтом. Вопросов не задавай — `MISSING: <что>`. Язык находок: <язык MR>. Среда: <строка>.
 > Автор может коммитить параллельно, это не аномалия. Каждая ось — по всему `origin/<target>...HEAD`.
 > <Макет: строка, если есть> <Указания пользователя: строка, если есть>
 > <`since` не null:> Сверх этого: прошлый раунд правил коммиты `<since>..HEAD`;
@@ -173,7 +173,7 @@ description: >
 Итог раунда — из файлов, не из текста ответа:
 `state.py fold --mr-dir MR_DIR --round <r> --replies MR_DIR/ar-r<r>/replies.json --discuss MR_DIR/ar-r<r>/discuss.md`.
 `unknown` непуст → сверь id с `show`, развилку без строки в `discuss.md` ставишь сам:
-`state.py park --id <id> --question "…"`. `unanswered` непуст — fixer пропустил треды: один `SendMessage` ему
+`state.py park --mr-dir MR_DIR --id <id> --question "…"`. `unanswered` непуст — fixer пропустил треды: один `SendMessage` ему
 с этими id, затем `fold` снова; опять пропуск → `park` с вопросом из ответа fixer'а. Коммиты — `git log <head-r<r>>..HEAD`.
 `stale` — развилки, чей файл правили после ответа: `fold` вернул их fixer'у со старым ответом, следующий раунд
 пересмотрит. Решение пользователя пришло, пока fixer работает → `decide` сразу и один `SendMessage` тому же
