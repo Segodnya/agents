@@ -1,6 +1,6 @@
 ---
 name: self-local-debug
-description: Interactive local debugging loop — collect a bug description, investigate the codebase, instrument suspected hot spots with console.warn probes, wait for the user to reproduce and paste logs, then diagnose root cause and propose the minimal architectural fix. Includes a prod-build track (pasteable console snippets, snapshot and arm-before-load) for bugs that do not reproduce on the local build. Use when the user says "/self-local-debug", "debug this bug", "help me debug", "let's debug locally", "добавь логов", "локальный дебаг", "не воспроизводится на локальной сборке", "только на билде", or describes a runtime/UI bug they want traced live in the browser or Node.
+description: Interactive debugging loop for a runtime or UI bug in the browser or Node — investigate the codebase, add console.warn probes, wait for the user to reproduce and paste logs, then name the root cause and propose the minimal architectural fix. Includes a prod-build track (pasteable console snippets) for bugs that do not reproduce on the local build. Use when the user wants to debug a bug together through live logs («локальный дебаг», «добавь логов»), or says that it shows only on a build.
 ---
 
 # Self Local Debug

@@ -18,7 +18,7 @@ disable-model-invocation: true
 Шаг 6  ПРИЁМКА    inventory без дефектов, цифры «было → стало»
 ```
 
-`SKILL_DIR` — путь из строки `Base directory for this skill:`.
+`SKILL_DIR` — путь из строки `Base directory for this skill:`. `~/.claude` — это `$CLAUDE_CONFIG_DIR`, если он задан.
 
 ## Шаг 0 — Грунт
 

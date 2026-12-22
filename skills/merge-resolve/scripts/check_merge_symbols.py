@@ -5,7 +5,9 @@
 копию метода (вторая затирает первую), либо одна сторона переименовала метод,
 и удаление уехало в неконфликтную зону — символ пропал молча. Ещё ловит
 задвоенные имена в импортах, экспортных списках, полях interface и
-деструктуризации — их tsc показывает только на полном прогоне.
+деструктуризации — их tsc показывает только на полном прогоне. И строку,
+которую обе стороны вставили в разные места (элемент списка провайдеров):
+у неё нет имени, её не видит ни один чекер.
 
 Читает: рабочую копию (вне конфликтных зон) + версии сторон из индекса.
 Ничего не изменяет: ни индекс, ни файлы.
@@ -22,9 +24,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from duplicates import new_duplicates  # noqa: E402
+from duplicates import duplicated_lines, new_duplicates  # noqa: E402
 from merge_history import (  # noqa: E402
-    CODE_EXT, BlobReader, changed_between, fast_forward_side, git, ref_blob,
+    CODE_EXT, BlobReader, changed_between, decode, fast_forward_side, git, ref_blob,
 )
 
 # ponytail: регекс-извлечение определений вместо парсера — берёт JS/TS-методы,
@@ -140,6 +142,13 @@ def scope():
         (parents[0], parents[1])
 
 
+def base_refs(refs):
+    """Ref'ы баз, от которых считать «строку добавили обе стороны»."""
+    if refs[1] == 'CHERRY_PICK_HEAD':
+        return ['CHERRY_PICK_HEAD^']
+    return git('merge-base', '--all', *refs).split()
+
+
 def is_fast_forward(path, refs):
     """Результат совпадает с одной стороной, а версия другой есть в её истории.
 
@@ -199,6 +208,7 @@ def main():
     print(f'СТРУКТУРНАЯ СВЕРКА СИМВОЛОВ ({len(files)} файлов)')
     print('=' * 60)
     blobs = BlobReader()
+    bases = base_refs(refs)
     findings = []
 
     for f in files:
@@ -212,12 +222,15 @@ def main():
         lost = {}
         side_max = Counter()
         side_texts = []
+        # Первая найденная версия стороны: стадия индекса, если файл в конфликте, иначе ref.
+        by_label = {}
         for slot, label in sides:
             side = blobs.read(f'{slot}{f}')
             if not side:
                 continue
-            side_text = side.decode('utf-8', errors='replace')
+            side_text = decode(side)
             side_texts.append(side_text)
+            by_label.setdefault(label, side_text)
             side_defs = defs_in(side_text.splitlines(True), False)
             side_max |= Counter(side_defs)
             # Пропажа: символ был на стороне, но в результате его нет нигде.
@@ -230,8 +243,14 @@ def main():
         # сторон (фикстуры, перегрузки), мерж не вносил — его не показываем.
         dups = [(n, c, 'второе затирает первое') for n, c in Counter(defs_in(work, True)).items()
                 if c > 1 and c > side_max[n]]
+        result = without_markers(work, True)
         dups += [(f'{kind} {name}', c, 'имя задвоено, на сторонах реже') for kind, name, c
-                 in new_duplicates(f, without_markers(work, True), *side_texts)]
+                 in new_duplicates(f, result, *side_texts)]
+        if len(by_label) == 2:
+            base_texts = (decode(blobs.read(f'{b}:{f}')) for b in bases)
+            dups += [(f'строка «{line}»', c, 'обе стороны вставили её в разные места')
+                     for line, c in duplicated_lines(result, by_label['ours'], by_label['theirs'],
+                                                     base_texts).items()]
 
         if dups or lost:
             findings.append((f, dups, lost))

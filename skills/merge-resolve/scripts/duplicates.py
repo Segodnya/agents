@@ -1,4 +1,4 @@
-"""duplicates.py — дубли имён, которые оставляет мерж в JS/TS-перечислениях.
+"""duplicates.py — дубли, которые оставляет мерж: имена в JS/TS-перечислениях и строки в любом языке.
 
 Авто-мерж и 3-way черновик склеивают две правки одного списка, если каждая
 добавила свою строку: импорт из двух модулей, реэкспорт, поле interface,
@@ -109,6 +109,42 @@ def duplicate_names(path, text):
                     found[(kind, n)] = max(found[(kind, n)], c)
 
     return Counter({key: c for key, c in found.items() if c > 1})
+
+
+MEANINGFUL_LINE = re.compile(r'\w{3,}')
+
+
+def line_counts(text):
+    return Counter(line.strip() for line in (text or '').splitlines())
+
+
+def duplicated_lines(result, ours, theirs, bases):
+    """{строка: число} — строки, которые обе стороны добавили, а результат повторил чаще любой из них.
+
+    Обе стороны вставили одну строку в разные места списка (элемент массива
+    конфигов, регистрация провайдера) — 3-way merge видит две разные вставки и
+    берёт обе. Имени тут нет, поэтому `new_duplicates` дубль не видит; язык не
+    важен. Строки без слова от 3 символов (`}`, `]);`) пропускаем: их законно
+    добавляют обе стороны.
+
+    Баз несколько (`merge-base --all` сборочной ветки) — «добавили» считается от
+    той, где строки меньше всего: одна из баз часто уже несёт строку из
+    влитой раньше ветки, а дубль от этого не исчезает. `bases` читаем, только
+    когда есть кандидаты: передай генератор — и блобы баз зря не загрузятся.
+    """
+    repeated = {line: c for line, c in line_counts(result).items()
+                if c > 1 and MEANINGFUL_LINE.search(line)}
+    if not repeated:
+        return {}
+    o, t = line_counts(ours), line_counts(theirs)
+    # Сколько раз строка есть на обеих сторонах; ноль — вторая сторона её не вставляла.
+    shared = {line: min(o[line], t[line]) for line, c in repeated.items()
+              if c > max(o[line], t[line])}
+    if not any(shared.values()):
+        return {}
+    base_counts = [line_counts(base) for base in bases]
+    return {line: repeated[line] for line, n in sorted(shared.items())
+            if n > min((b[line] for b in base_counts), default=0)}
 
 
 def new_duplicates(path, result, *sides):

@@ -45,6 +45,8 @@ def expect(cond, msg):
         fails.append(msg)
 
 
+PROVIDER = 'new ServicesProvider(),'
+
 ENTITY_V1 = 'export enum Mode { A }\nexport const keep = 1;\n'
 ENTITY_V2 = 'export enum Mode { A, B }\nexport const keep = 1;\n'
 ENTITY_V3 = 'export const keep = 1;\n'
@@ -62,15 +64,19 @@ with tempfile.TemporaryDirectory() as repo:
     write('slice/ui/types.ts', 'export type Price = number;\nexport const other = 1;\n')
     write('slice/index.ts', "export type { Price } from './ui/types';\n")
     write('dup.ts', lines())
+    write('providers.php', lines())
     commit('base')
 
     git('checkout', '-q', '-b', 'build')
     write('older.ts', 'export const a = 2;\n')
     write('both.ts', lines(line1='line1 shared'))
     write('dup.ts', lines(line1='line1 shared'))
+    write('providers.php', lines(line1='line1 shared'))
     commit('build takes feature')
     write('both.ts', lines(line1='line1 shared', line2='line2 build'))
     write('dup.ts', lines(line1='line1 shared', line2="import { b } from './y';"))
+    # Обе стороны вставили одного провайдера в разные места списка.
+    write('providers.php', lines(line1='line1 shared', line2='line2 build', line4=f'line4\n{PROVIDER}'))
     write('clash.ts', 'export const x = 4;\n')
     write('entity.ts', ENTITY_V2)
     write('consumer.ts', "import { Mode } from './entity';\n")
@@ -81,11 +87,13 @@ with tempfile.TemporaryDirectory() as repo:
     write('older.ts', 'export const a = 2;\n')
     write('both.ts', lines(line1='line1 shared'))
     write('dup.ts', lines(line1='line1 shared'))
+    write('providers.php', lines(line1='line1 shared'))
     write('entity.ts', ENTITY_V2)
     commit('feature lands')
     write('older.ts', 'export const a = 3;\n')
     write('both.ts', lines(line1='line1 shared', line7='line7 theirs'))
     write('dup.ts', lines(line1='line1 shared', line7="import { b } from './z';"))
+    write('providers.php', lines(line1='line1 shared', line6=f'line6\n{PROVIDER}'))
     write('clash.ts', 'export const x = 3;\n')
     write('entity.ts', ENTITY_V3)
     # Price переезжает внутри слайса: индекс реэкспортирует его из нового файла.
@@ -102,7 +110,9 @@ with tempfile.TemporaryDirectory() as repo:
              for name in ('take-theirs', 'take-ours', 'realbase-clean', 'manual')}
     expect(lists['take-theirs'] == ['entity.ts', 'older.ts'], f'take-theirs\n{out}')
     expect(lists['realbase-clean'] == ['both.ts'], f'realbase-clean\n{out}')
-    expect(lists['manual'] == ['clash.ts', 'dup.ts'], f'manual\n{out}')
+    expect(lists['manual'] == ['clash.ts', 'dup.ts', 'providers.php'], f'manual\n{out}')
+    expect(f'providers.php\tчерновик от реальной базы задваивает строки «{PROVIDER}»'
+           in Path(repo, '.out/reasons.txt').read_text(), f'дубль строки в черновике\n{out}')
     expect('dup.ts\tчерновик от реальной базы задваивает имена «import b»'
            in Path(repo, '.out/reasons.txt').read_text(), f'дубль импорта в черновике\n{out}')
     expect(Path(repo, '.out/drafts/both.ts').read_text()
@@ -168,9 +178,12 @@ with tempfile.TemporaryDirectory() as repo:
                   'export const enter = async (x: number) => {};\n' + A_TAIL)
     write('b.ts', 'export const gone = () => {};\n' + B_STAY)
     write('p.ts', FIELDS)
+    write('prov.php', lines())
     commit('base')
 
     git('checkout', '-q', '-b', 'side')
+    # Вставки далеко друг от друга: git сливает их без конфликта и задваивает строку.
+    write('prov.php', lines(line2=f'line2\n{PROVIDER}'))
     write('a.ts', 'class A {\n  _toggle(\n    name: string,\n  ): void {}\n}\n'
                   'export const enter = async (\n  x: number,\n): Promise<void> => {};\n' + A_TAIL)
     write('b.ts', 'export const gone = () => {};\n' + B_STAY + '// v1\n')
@@ -180,6 +193,7 @@ with tempfile.TemporaryDirectory() as repo:
     git('checkout', '-q', 'main')
     write('b.ts', 'export const gone = () => {};\n' + B_STAY + '// v1\n')
     write('p.ts', FIELDS.replace('  d: string;\n', '  d: string;\n  label?: string;\n'))
+    write('prov.php', lines(line6=f'line6\n{PROVIDER}'))
     commit('take b v1')
     write('a.ts', Path('a.ts').read_text() + 'export const z = 1;\n')
     write('b.ts', B_STAY + '// v1\n')
@@ -189,13 +203,15 @@ with tempfile.TemporaryDirectory() as repo:
     git('merge', '-q', '-m', 'merge main', 'main')
 
     out = run('check_merge_symbols.py')
-    expect('СТРУКТУРНАЯ СВЕРКА СИМВОЛОВ (3 файлов)' in out,
+    expect('СТРУКТУРНАЯ СВЕРКА СИМВОЛОВ (4 файлов)' in out,
            f'правленые с двух сторон файлы в скоупе\n{out}')
     expect('_toggle' not in out and 'enter' not in out,
            f'многострочные сигнатуры не считаются пропавшими\n{out}')
     expect('gone' not in out, f'пропажа в файле-перемотке не показывается\n{out}')
     expect('ДУБЛЬ    поле label — 2 раза вне маркеров' in out,
            f'авто-мерж задвоил поле interface\n{out}')
+    expect(f'ДУБЛЬ    строка «{PROVIDER}» — 2 раза вне маркеров' in out,
+           f'авто-мерж задвоил строку, вставленную обеими сторонами\n{out}')
 
     Path(repo, 'only.txt').write_text('a.ts\n')
     out = run('check_merge_symbols.py', '--files', 'only.txt')

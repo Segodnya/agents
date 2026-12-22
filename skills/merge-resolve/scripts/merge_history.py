@@ -61,6 +61,10 @@ def git_bytes(*args):
     return r.stdout if r.returncode == 0 else None
 
 
+def decode(data):
+    return None if data is None else data.decode('utf-8', errors='replace')
+
+
 def theirs_ref():
     """Ref вливаемой стороны: MERGE_HEAD, CHERRY_PICK_HEAD, REBASE_HEAD, REVERT_HEAD.
 

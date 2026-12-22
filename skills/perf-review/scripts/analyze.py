@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Performance-review analyzer for Claude Code usage history.
 
-Reads ~/.claude/history.jsonl (flat user-prompt log) and ~/.claude/projects/*/*.jsonl
-(per-session conversation log) over a configurable window and emits a structured JSON
-report that captures: volume, length buckets, slash-command distribution, lazy-starter
-words, short-nudge approvals, behavior-pattern regex hits, consecutive-duplicate loops,
-churn sessions, error/paste prompts, a random sample of medium-length prompts,
-tool-use counts, and code-review follow-up heuristics.
+Reads history.jsonl (flat user-prompt log) and projects/*/*.jsonl (per-session conversation
+log) from $CLAUDE_CONFIG_DIR, or ~/.claude when it is unset, over a configurable window
+and emits a structured JSON report that captures: volume, length buckets, slash-command
+distribution, lazy-starter words, short-nudge approvals, behavior-pattern regex hits,
+consecutive-duplicate loops, churn sessions, error/paste prompts, a random sample of
+medium-length prompts, tool-use counts, and code-review follow-up heuristics.
 
 Designed to be called once per perf-review run by the perf-review skill.
 """
@@ -21,6 +21,8 @@ from collections import Counter, defaultdict
 from datetime import datetime
 from glob import glob
 from pathlib import Path
+
+CONFIG = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 
 NUDGE_TEXTS = {
     "y", "Y", "Y.", "1", "2", "3", "A", "B", "C", "a", "A.", "B.",
@@ -75,9 +77,9 @@ def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--days", type=int, default=30,
                    help="Window size in days from the most recent prompt (default: 30).")
-    p.add_argument("--history", default=str(Path.home() / ".claude" / "history.jsonl"),
+    p.add_argument("--history", default=str(CONFIG / "history.jsonl"),
                    help="Path to flat history.jsonl.")
-    p.add_argument("--projects-dir", default=str(Path.home() / ".claude" / "projects"),
+    p.add_argument("--projects-dir", default=str(CONFIG / "projects"),
                    help="Directory containing per-project session JSONL.")
     p.add_argument("--repo-history", action="append", default=[],
                    help="Additional flat history.jsonl files (repeatable).")

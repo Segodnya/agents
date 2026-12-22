@@ -6,11 +6,13 @@
   memory.py reindex <dir>       пересобрать MEMORY.md по файлам каталога
   memory.py selftest
 """
+import os
 import re
 import sys
 import tempfile
 from pathlib import Path
 
+CONFIG = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home() / '.claude')
 INDEX = 'MEMORY.md'
 ENTRY = re.compile(r'^- \[(.+?)\]\(([^)]+\.md)\)')
 HOOK_MAX = 160
@@ -93,9 +95,8 @@ def reindex(mem):
 
 
 def projects():
-    root = Path.home() / '.claude' / 'projects'
     rows = []
-    for mem in root.glob('*/memory'):
+    for mem in (CONFIG / 'projects').glob('*/memory'):
         files = records(mem)
         if files:
             rows.append((len(files), sum(p.stat().st_size for p in files), mem.parent.name))

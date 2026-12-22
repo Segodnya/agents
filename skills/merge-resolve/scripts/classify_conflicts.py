@@ -9,7 +9,8 @@
   лежит в ветке, которую другая сторона влила (обычно squash в GitLab) после
   этого коммита. Версия первой стороны — старая копия той же работы;
 - realbase-clean: 3-way merge от последней версии файла, общей для обеих
-  историй, проходит без конфликтов и не задваивает имён; черновик лежит в
+  историй, проходит без конфликтов и не задваивает ни имён, ни строк, которые
+  обе стороны вставили в разные места; черновик лежит в
   OUT/drafts/<path>;
 - both-deleted: файл удалили обе стороны (ренейм на обеих) — `git rm`;
 - manual: обе стороны правили одно место, нет общей версии (ренейм на одной
@@ -47,10 +48,10 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from duplicates import NAME, new_duplicates, spec_name  # noqa: E402
+from duplicates import NAME, duplicated_lines, new_duplicates, spec_name  # noqa: E402
 from merge_history import (  # noqa: E402
-    CODE_EXT, BlobReader, fast_forward_side, find_reverts, git, git_bytes, history_blobs,
-    merged_branches, side_commits, squash_covered, stage_blob, theirs_ref,
+    CODE_EXT, BlobReader, decode, fast_forward_side, find_reverts, git, git_bytes,
+    history_blobs, merged_branches, side_commits, squash_covered, stage_blob, theirs_ref,
 )
 
 TS_EXPORT = re.compile(
@@ -84,10 +85,6 @@ def exported_names(path, text):
     for block in TS_EXPORT_LIST.findall(text):
         names.update(n for n in (spec_name(item.strip()) for item in block.split(',')) if n)
     return names
-
-
-def decode(data):
-    return None if data is None else data.decode('utf-8', errors='replace')
 
 
 def is_binary(*blobs):
@@ -215,19 +212,24 @@ def classify(path, ref, reverts, sides):
 
     best = None
     for real_base in candidates:
-        conflicts, draft = merge_file(git_bytes('cat-file', 'blob', real_base), ours, theirs)
+        base = git_bytes('cat-file', 'blob', real_base)
+        conflicts, draft = merge_file(base, ours, theirs)
         if best is None or conflicts < best[0]:
-            best = (conflicts, draft, real_base)
+            best = (conflicts, draft, real_base, base)
         if conflicts == 0:
             break
 
-    conflicts, draft, real_base = best
+    conflicts, draft, real_base, base = best
     if conflicts:
         return 'manual', f'{conflicts} конфликт(ов) от реальной базы {real_base[:8]}', None, draft
-    dups = new_duplicates(path, decode(draft), decode(ours), decode(theirs))
+    texts = decode(draft), decode(ours), decode(theirs)
+    dups = new_duplicates(path, *texts)
     if dups:
         names = ', '.join(f'{kind} {name}' for kind, name, _ in dups)
         return 'manual', f'черновик от реальной базы задваивает имена «{names}»', None, draft
+    lines = duplicated_lines(*texts, [decode(base)])
+    if lines:
+        return 'manual', f'черновик от реальной базы задваивает строки «{" | ".join(lines)}»', None, draft
     return 'realbase-clean', '', draft, draft
 
 
