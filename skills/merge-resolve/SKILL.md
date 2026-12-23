@@ -127,7 +127,8 @@ git diff --name-only --diff-filter=U > "$TMPDIR/merge-resolve/unmerged-now.txt"
 ```bash
 O="$TMPDIR/merge-resolve"
 keep() {  # keep <сторона> <стадия> <список>: checkout стороны или git rm
-  grep -xFf "$O/unmerged-now.txt" "$3" | while IFS= read -r f; do
+  # позиционные параметры — только ${N}: голый $N Claude Code заменяет словом из аргументов скилла
+  grep -xFf "$O/unmerged-now.txt" "${3}" | while IFS= read -r f; do
     if git cat-file -e ":${2}:${f}" 2>/dev/null; then git checkout "--${1}" -- "$f"
     else git rm -q -- "$f"; fi
   done
